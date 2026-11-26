@@ -1833,7 +1833,7 @@ function paywallHtml(reason) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Shown at the bottom of Settings so it's obvious which build a device is
 // running. Bump on every release (YYYY.MM.DD, plus .N for same-day releases).
-const APP_VERSION = '2026.11.26.1'; // also update property.js?v= further down
+const APP_VERSION = '2026.11.26.2'; // also update property.js?v= further down
 // Version of the saved data's shape. Bump it whenever a release adds a saved
 // key or field that an older copy of the app would drop when it saves: a copy
 // that finds newer data in the cloud stops saving and asks to be reloaded.
@@ -3472,21 +3472,21 @@ function renderPendingList() {
     const dateStr = t.date.toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'});
     const acct = accounts.find(a=>a.id===t.account)?.name || t.account;
     const safeDesc = t.desc.replace(/"/g,'&quot;');
-    return `<div id="pr-${t.id}" style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:0.5px solid var(--border)">
-      <div style="flex:1;min-width:0;overflow:hidden">
-        <input type="text" value="${safeDesc}" style="font-size:14px;font-weight:500;background:none;border:none;border-bottom:0.5px solid var(--border2);color:var(--text);outline:none;width:100%;padding:0 0 2px 0" oninput="updatePendingDesc(${t.id},this.value)">
-        <div style="font-size:11px;color:var(--text3);margin-top:4px">${dateStr} · ${acct}${t.detail?' · '+t.detail:''}${t.rawDesc?` · bank: ${escH(t.rawDesc)}`:''}</div>
+    // Three lines so nothing is squeezed on a phone: name and amount; the full
+    // details (wrapping); then category, rule and the actions.
+    return `<div id="pr-${t.id}" style="padding:10px 0;border-bottom:0.5px solid var(--border)">
+      <div style="display:flex;align-items:baseline;gap:10px">
+        <input type="text" value="${safeDesc}" style="flex:1;min-width:0;font-size:14px;font-weight:500;background:none;border:none;border-bottom:0.5px solid var(--border2);color:var(--text);outline:none;padding:0 0 2px 0" oninput="updatePendingDesc(${t.id},this.value)">
+        <div class="${t.amount>=0?'pos':'neg'}" style="font-size:14px;font-weight:600;white-space:nowrap;flex-shrink:0">${t.amount>=0?'+':''}${fmt(t.amount)}</div>
       </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0">
+      <div style="font-size:11px;color:var(--text3);margin-top:4px;overflow-wrap:anywhere">${dateStr} · ${escH(acct)}${t.detail?' · '+escH(t.detail):''}${t.rawDesc?` · bank: ${escH(t.rawDesc)}`:''}</div>
+      <div style="display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:6px">
         <span class="cat-pill" onclick="openPendingCatSheet(${t.id})" style="cursor:pointer;font-size:12px">${catEmoji(t.cat)} ${t.cat} ▾</span>
-        <button onclick="addRuleFromPending(${t.id})" style="font-size:10px;color:var(--teal);background:none;border:none;cursor:pointer;padding:0" title="Create a rule from this description + category">+ rule</button>
-      </div>
-      <div style="text-align:right;flex-shrink:0">
-        <div class="${t.amount>=0?'pos':'neg'}" style="font-size:14px;font-weight:600;white-space:nowrap">${t.amount>=0?'+':''}${fmt(t.amount)}</div>
-        <div style="display:flex;gap:8px;justify-content:flex-end">
-          <button onclick="openSplitTxn(${t.id},true)" style="font-size:10px;color:var(--text3);background:none;border:none;cursor:pointer;padding:2px 0">✂ split</button>
-          <button onclick="acceptPending(${t.id})" style="font-size:10px;color:var(--teal);background:none;border:none;cursor:pointer;padding:2px 0;font-weight:600">✓ commit</button>
-          <button onclick="rejectPending(${t.id})" style="font-size:10px;color:var(--text3);background:none;border:none;cursor:pointer;padding:2px 0">✕ remove</button>
+        <button onclick="addRuleFromPending(${t.id})" style="font-size:11px;color:var(--teal);background:none;border:none;cursor:pointer;padding:2px 0" title="Create a rule from this description + category">+ rule</button>
+        <div style="display:flex;gap:12px;margin-left:auto">
+          <button onclick="openSplitTxn(${t.id},true)" style="font-size:11px;color:var(--text3);background:none;border:none;cursor:pointer;padding:2px 0">✂ split</button>
+          <button onclick="acceptPending(${t.id})" style="font-size:11px;color:var(--teal);background:none;border:none;cursor:pointer;padding:2px 0;font-weight:600">✓ commit</button>
+          <button onclick="rejectPending(${t.id})" style="font-size:11px;color:var(--text3);background:none;border:none;cursor:pointer;padding:2px 0">✕ remove</button>
         </div>
       </div>
     </div>`;
@@ -4140,7 +4140,7 @@ function deleteRecurring(i) {
 // Property module lives in property.js (loaded next). Keep its ?v= in step
 // with APP_VERSION so browsers fetch the new copy on each release.
 </script>
-<script src="property.js?v=2026.11.26.1"></script>
+<script src="property.js?v=2026.11.26.2"></script>
 <script>
 // ─── Persistence ──────────────────────────────────────────────────────────────
 let saveTimer;
