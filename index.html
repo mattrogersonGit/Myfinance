@@ -124,6 +124,19 @@
     .txn-meta { font-size: 12px; color: var(--text2); margin-top: 2px; display: flex; gap: 6px; align-items: center; }
     .txn-amount { font-size: 15px; font-weight: 600; flex-shrink: 0; }
     .cat-pill { font-size: 11px; background: var(--bg3); color: var(--text2); padding: 2px 7px; border-radius: 100px; }
+    .txn-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .txn-line > .txn-name, .txn-line > .txn-meta { flex: 0 1 auto; min-width: 0; }
+    .txn-line > .txn-meta > * { white-space: nowrap; flex-shrink: 0; }
+    .txn-line > .txn-meta > .txn-cat { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .txn-line > .txn-amount { flex-shrink: 0; }
+    .txn-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .txn-actions button { font-size: 10px; color: var(--text3); background: none; border: none; cursor: pointer; padding: 0; line-height: 1; white-space: nowrap; }
+    @media (max-width: 480px) {
+      .txn-line > .txn-meta { gap: 5px; }
+      .txn-actions { gap: 2px; margin-right: -4px; }
+      .txn-actions button { font-size: 12px; padding: 4px; }
+      .txn-actions .txn-act-label { display: none; }
+    }
 
     /* P&L rows */
     .pnl-row { display: grid; grid-template-columns: 1fr 66px 66px 70px; gap: 4px; align-items: center; padding: 8px 0; border-bottom: 0.5px solid var(--border); }
@@ -488,6 +501,8 @@
 
     /* Nav */
     .mkt-nav { position: sticky; top: 0; z-index: 50; background: rgba(15,17,23,0.88); backdrop-filter: blur(10px); border-bottom: 0.5px solid var(--border); }
+    /* Screenshots follow the theme; the hidden one is lazy, so it is never downloaded. */
+    :root[data-theme="light"] .shot-dark, :root:not([data-theme="light"]) .shot-light { display: none !important; }
     :root[data-theme="light"] .mkt-nav { background: rgba(245,246,248,0.88); }
     .mkt-nav-row { display: flex; align-items: center; justify-content: space-between; height: 64px; }
     .mkt-logo { font-size: 19px; font-weight: 700; letter-spacing: -0.3px; }
@@ -676,7 +691,7 @@
         </div>
       </div>
       <div class="mkt-hero-shot">
-        <div class="mkt-phone"><img src="screenshots/overview.jpg" alt="My Finance dashboard showing income, spending, savings rate and budget vs actual"></div>
+        <div class="mkt-phone"><img class="shot-dark" src="screenshots/dark/overview.jpg" alt="My Finance dashboard showing income, spending, savings rate and budget vs actual" width="1236" height="2745" loading="lazy"><img class="shot-light" src="screenshots/light/overview.jpg" alt="My Finance dashboard showing income, spending, savings rate and budget vs actual" width="1236" height="2745" loading="lazy"></div>
       </div>
     </div>
   </section>
@@ -757,15 +772,15 @@
       <p class="mkt-sub">No mockups — this is My Finance, with a sample household's data.</p>
       <div class="mkt-grid mkt-grid-3">
         <div>
-          <div class="mkt-phone"><img src="screenshots/overview.jpg" alt="Dashboard: income, spending, savings rate and budget vs actual"></div>
+          <div class="mkt-phone"><img class="shot-dark" src="screenshots/dark/overview.jpg" alt="Dashboard: income, spending, savings rate and budget vs actual" width="1236" height="2745" loading="lazy"><img class="shot-light" src="screenshots/light/overview.jpg" alt="Dashboard: income, spending, savings rate and budget vs actual" width="1236" height="2745" loading="lazy"></div>
           <div class="mkt-sub" style="margin:14px 0 0;font-size:13px;text-align:center">Dashboard</div>
         </div>
         <div>
-          <div class="mkt-phone"><img src="screenshots/analytics.jpg" alt="Spending by category and net worth trend"></div>
+          <div class="mkt-phone"><img class="shot-dark" src="screenshots/dark/analytics.jpg" alt="Spending by category and net worth trend" width="1236" height="2745" loading="lazy"><img class="shot-light" src="screenshots/light/analytics.jpg" alt="Spending by category and net worth trend" width="1236" height="2745" loading="lazy"></div>
           <div class="mkt-sub" style="margin:14px 0 0;font-size:13px;text-align:center">Spending &amp; net worth</div>
         </div>
         <div>
-          <div class="mkt-phone"><img src="screenshots/pnl.jpg" alt="Budget vs actual by category"></div>
+          <div class="mkt-phone"><img class="shot-dark" src="screenshots/dark/pnl.jpg" alt="Budget vs actual by category" width="1236" height="2745" loading="lazy"><img class="shot-light" src="screenshots/light/pnl.jpg" alt="Budget vs actual by category" width="1236" height="2745" loading="lazy"></div>
           <div class="mkt-sub" style="margin:14px 0 0;font-size:13px;text-align:center">Budget vs actual</div>
         </div>
       </div>
@@ -809,7 +824,7 @@
         </div>
       </div>
       <div class="mkt-hero-shot">
-        <div class="mkt-phone"><img src="screenshots/transactions.jpg" alt="Transactions automatically categorised by merchant"></div>
+        <div class="mkt-phone"><img class="shot-dark" src="screenshots/dark/transactions.jpg" alt="Transactions automatically categorised by merchant" width="1236" height="2745" loading="lazy"><img class="shot-light" src="screenshots/light/transactions.jpg" alt="Transactions automatically categorised by merchant" width="1236" height="2745" loading="lazy"></div>
       </div>
     </div>
   </section>
@@ -847,7 +862,7 @@
         </a>
       </div>
       <div class="mkt-hero-shot">
-        <div class="mkt-phone"><img src="screenshots/settings.jpg" alt="My Finance settings and import screen on Android"></div>
+        <div class="mkt-phone"><img class="shot-dark" src="screenshots/dark/settings.jpg" alt="My Finance settings and import screen on Android" width="1236" height="2745" loading="lazy"><img class="shot-light" src="screenshots/light/settings.jpg" alt="My Finance settings and import screen on Android" width="1236" height="2745" loading="lazy"></div>
       </div>
     </div>
   </section>
@@ -1195,8 +1210,8 @@
       <div class="metric" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
         <div><div class="metric-label" id="mort-paid-label">Paid off this year</div><div class="metric-value pos" style="font-size:17px" id="mort-paid-year">—</div></div>
         <div style="display:flex;align-items:center;gap:6px">
-          <button class="btn" style="padding:4px 10px" onclick="changeDebtPaidYear(-1)" aria-label="Previous year">‹</button>
-          <button class="btn" style="padding:4px 10px" onclick="changeDebtPaidYear(1)" aria-label="Next year">›</button>
+          <button class="btn btn-secondary" style="padding:4px 10px" onclick="changeDebtPaidYear(-1)" aria-label="Previous year">‹</button>
+          <button class="btn btn-secondary" style="padding:4px 10px" onclick="changeDebtPaidYear(1)" aria-label="Next year">›</button>
         </div>
       </div>
       <div id="mort-cards"></div>
@@ -1508,7 +1523,7 @@ let CATS = [
   {name:'Medical',emoji:'💊',fixed:false},
   {name:'Health & Beauty',emoji:'💆',fixed:false},
   {name:'House',emoji:'🏠',fixed:false},
-  {name:'Home Maintainance',emoji:'🔧',fixed:false},
+  {name:'Home Maintenance',emoji:'🔧',fixed:false},
   {name:'Mortgage',emoji:'🏦',fixed:true},
   {name:'Savings',emoji:'💰',fixed:true},
   {name:'Clothing',emoji:'👕',fixed:false},
@@ -1833,7 +1848,7 @@ function paywallHtml(reason) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Shown at the bottom of Settings so it's obvious which build a device is
 // running. Bump on every release (YYYY.MM.DD, plus .N for same-day releases).
-const APP_VERSION = '2026.11.26.2'; // also update property.js?v= further down
+const APP_VERSION = '2026.12.17.1'; // also update property.js?v= further down
 // Version of the saved data's shape. Bump it whenever a release adds a saved
 // key or field that an older copy of the app would drop when it saves: a copy
 // that finds newer data in the cloud stops saving and asks to be reloaded.
@@ -2397,20 +2412,22 @@ function renderTransactions() {
     <div class="txn-item">
       <div class="txn-icon" style="background:${catColor(t.cat)}22">${catEmoji(t.cat)}</div>
       <div class="txn-info">
-        <div class="txn-name" onclick="editTxnDesc(${t.id})" style="cursor:pointer" title="Tap to edit">${escH(t.desc)} <span style="font-size:10px;color:var(--text3)">✏</span></div>
-        <div class="txn-meta">
-          <span>${t.date.toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'})}</span>
-          <span class="cat-pill" onclick="openCatSheet(${t.id})" style="cursor:pointer">${t.cat} ▾</span>
-          ${otherIncomeStreams.length ? `<span class="cat-pill" onclick="openStreamSheet(${t.id})" style="cursor:pointer">${streamName(t.stream)} ▾</span>` : ''}
+        <div class="txn-line">
+          <div class="txn-name" onclick="editTxnDesc(${t.id})" style="cursor:pointer" title="Tap to edit">${escH(t.desc)} <span style="font-size:10px;color:var(--text3)">✏</span></div>
+          <div class="txn-amount ${t.amount>=0?'pos':'neg'}">${t.amount>=0?'+':''}${fmt(t.amount)}</div>
+        </div>
+        <div class="txn-line">
+          <div class="txn-meta">
+            <span>${t.date.toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'})}</span>
+            <span class="cat-pill txn-cat" onclick="openCatSheet(${t.id})" style="cursor:pointer">${t.cat} ▾</span>
+            ${otherIncomeStreams.length ? `<span class="cat-pill" onclick="openStreamSheet(${t.id})" style="cursor:pointer">${streamName(t.stream)} ▾</span>` : ''}
+          </div>
+          <div class="txn-actions">
+            <button onclick="openSplitTxn(${t.id})" aria-label="Split" title="Split">✂<span class="txn-act-label"> split</span></button>
+            <button onclick="deleteTxn(${t.id})" aria-label="Delete" title="Delete">✕<span class="txn-act-label"> delete</span></button>
+          </div>
         </div>
         ${t.detail ? `<div style="font-size:11px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escH(t.detail)}</div>` : ''}
-      </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-        <div class="txn-amount ${t.amount>=0?'pos':'neg'}">${t.amount>=0?'+':''}${fmt(t.amount)}</div>
-        <div style="display:flex;gap:8px">
-          <button onclick="openSplitTxn(${t.id})" style="font-size:10px;color:var(--text3);background:none;border:none;cursor:pointer;padding:0;line-height:1">✂ split</button>
-          <button onclick="deleteTxn(${t.id})" style="font-size:10px;color:var(--text3);background:none;border:none;cursor:pointer;padding:0;line-height:1">✕ delete</button>
-        </div>
       </div>
     </div>`).join('');
 
@@ -4140,7 +4157,7 @@ function deleteRecurring(i) {
 // Property module lives in property.js (loaded next). Keep its ?v= in step
 // with APP_VERSION so browsers fetch the new copy on each release.
 </script>
-<script src="property.js?v=2026.11.26.2"></script>
+<script src="property.js?v=2026.12.17.1"></script>
 <script>
 // ─── Persistence ──────────────────────────────────────────────────────────────
 let saveTimer;
@@ -4191,8 +4208,52 @@ function getDataObj() {
     savedAt: new Date().toISOString()
   };
 }
+// The default category 'Home Maintenance' used to be misspelt. Categories are
+// keyed by name everywhere, so saved data is corrected as a whole, both when it
+// loads and (the cloud copy) before a merge: an older copy of the app may still
+// be saving the old spelling. Personal only; a stream's categories are the
+// user's own. Safe to run any number of times.
+function fixCatSpelling(obj) {
+  const OLD = 'Home Maintainance', NEW = 'Home Maintenance';
+  if (!obj) return obj;
+  const personal = x => (x.stream || 'personal') === 'personal';
+  const fix = (o, k) => { if (o && o[k] === OLD) o[k] = NEW; };
+  const hadNew = (obj.cats || []).some(c => c.name === NEW);
+  if (hadNew) obj.cats = obj.cats.filter(c => c.name !== OLD);
+  else (obj.cats || []).forEach(c => fix(c, 'name'));
+  [obj.transactions, obj.pendingTxns].forEach(list => (list || []).forEach(t => {
+    if (personal(t)) { fix(t, 'cat'); fix(t, 'repFrom'); }
+    fix(t, 'propMovedFrom');
+  }));
+  (obj.recurring || []).forEach(r => { if (personal(r)) fix(r, 'cat'); });
+  (obj.rules || []).forEach(r => { if (personal(r)) fix(r, 'cat'); });
+  (obj.accounts || []).forEach(a => { if (personal(a) && a.akahu && a.akahu.interest) { fix(a.akahu.interest, 'cat'); fix(a.akahu.interest, 'repCat'); } });
+  (obj.otherIncomeStreams || []).forEach(s => fix(s.property, 'personalCat'));
+  // Budgets are {year: {category: amount}}, or {category: amount} in old saves.
+  [obj.budgets, ...Object.values(obj.budgets || {})].forEach(b => {
+    if (!b || typeof b !== 'object' || !(OLD in b)) return;
+    if (!(NEW in b)) b[NEW] = b[OLD];
+    delete b[OLD];
+  });
+  // Deletions are keyed by name too. A delete of the old spelling must not
+  // remove a correctly spelt category the user has since added.
+  const tomb = obj.tombstones || {};
+  const move = (scope, from, to, drop) => {
+    const m = tomb[scope];
+    if (!m || !(from in m)) return;
+    if (!drop && !(to in m)) m[to] = m[from];
+    delete m[from];
+  };
+  move('cats_personal', OLD, NEW, hadNew);
+  Object.keys(tomb.rules || {}).forEach(k => {
+    const end = '|' + OLD + '|personal';
+    if (k.endsWith(end)) move('rules', k, k.slice(0, -end.length) + '|' + NEW + '|personal');
+  });
+  return obj;
+}
 function loadDataObj(obj) {
   if (!obj) return;
+  fixCatSpelling(obj);
   transactions = (obj.transactions||[]).map(t=>({...t,date:new Date(t.date),stream:t.stream||'personal'}));
   rules        = obj.rules       || rules;
   investments  = (obj.investments||investments).map(inv=>({history:[],...inv}));
@@ -4778,6 +4839,7 @@ function mergeTombstones(local, cloud) {
   return out;
 }
 function mergeWithCloud(data, cloud) {
+  fixCatSpelling(cloud);
   const tomb = mergeTombstones(data.tombstones, cloud.tombstones);
   data.tombstones         = tomb;
   data.transactions       = mergeArraysById(data.transactions, cloud.transactions, 'id', 'transactions', tomb);
