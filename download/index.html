@@ -24,6 +24,7 @@
   .sub { color: var(--text2); margin-bottom: 32px; }
   .phone { width: 220px; margin: 0 auto 32px; border-radius: 32px; padding: 10px; background: #05060a; box-shadow: 0 24px 60px -20px rgba(0,0,0,0.55); }
   .phone img { display: block; width: 100%; border-radius: 24px; aspect-ratio: 1236/2745; object-fit: cover; }
+  :root[data-theme="light"] .shot-dark, :root:not([data-theme="light"]) .shot-light { display: none; }
   .play-badge { display: inline-block; margin-bottom: 14px; }
   .play-badge img { height: 58px; width: auto; }
   .or { color: var(--text3); font-size: 13px; margin: 18px 0; }
@@ -34,7 +35,7 @@
 <body>
   <div class="wrap">
     <a class="back" href="/">&#8249; Back to My Finance</a>
-    <div class="phone"><img src="/screenshots/overview.jpg" alt="My Finance dashboard on Android"></div>
+    <div class="phone"><img class="shot-dark" src="/screenshots/dark/overview.jpg" alt="My Finance dashboard on Android" width="1236" height="2745" loading="lazy"><img class="shot-light" src="/screenshots/light/overview.jpg" alt="My Finance dashboard on Android" width="1236" height="2745" loading="lazy"></div>
     <h1>Take your finances with you</h1>
     <p class="sub">My Finance is available on Android and works in any web browser.</p>
     <a class="play-badge" href="https://play.google.com/store/apps/details?id=app.getmyfinance.twa" target="_blank" rel="noopener">
