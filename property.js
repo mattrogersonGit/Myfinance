@@ -1468,6 +1468,7 @@ function propPackHtml(s, ty) {
 <div class="muted">Tax year ${taxYearLabel(ty)} (1 April ${ty - 1} – 31 March ${ty}) · prepared ${fmtDay(todayLocal())} with MyFinance</div>
 <div class="muted">Owners: ${owners.map(o => `${e(o.name)} ${o.share}%`).join(', ') || '—'} · Deduction basis: ${pnl.basis === 'mixeduse' ? `mixed-use, income share ${shareTxt} (${pnl.usage.income} income days, ${pnl.usage.personalDays} private)` : pnl.basis === 'actualcost' ? `actual cost, ${pnl.usage.availDays} of ${pnl.usage.days} days rented or available (${shareTxt})` : '100% deductible'}${pnl.privateRent ? ` · ${fmt(pnl.privateRent)} rent from below-market stays left out (exempt under mixed-use)` : ''}</div>
 
+${propPackStatusHtml(s, ty)}
 <h2>Profit or loss</h2>
 <table class="summary"><tbody>
 ${row('Rent received', fmt(pnl.rent), 'tot')}
@@ -1604,6 +1605,16 @@ ${owners.reduce((a, o) => a + Number(o.share), 0) !== 100 ? '<div class="muted">
   h += `<h2>Basis of calculation</h2><table class="summary"><tbody>${items.map(([k, v]) => `<tr><td style="width:22%;font-weight:600">${k}</td><td>${v}</td></tr>`).join('')}</tbody></table>`;
 
   // Assumptions and things to check
+  const chk = propPackChecks(s, ty, d);
+  h += `<h2>Assumptions to check</h2>${chk.length ? `<ul>${chk.map(x => `<li>${x}</li>`).join('')}</ul>` : '<div class="muted">None flagged.</div>'}`;
+  return h + propPackCarryHtml(s, ty, d, rf, ringfenced);
+}
+// Things the accountant should check, as HTML strings (already escaped).
+function propPackChecks(s, ty, d) {
+  const { pnl } = d;
+  const e = v => escH(String(v ?? ''));
+  const ir = pnl.interestRule || {};
+  const frc = ty >= PROP_FRC_FROM && pnl.frcAmt > 0 ? pnl.frc : null;
   const { start, end } = taxYearRange(ty);
   const chk = [];
   if (pnl.hasUpcoming) chk.push('Some stays in the year haven\'t been paid out yet: they\'re counted at the amounts the platform expects to pay.');
@@ -1621,8 +1632,13 @@ ${owners.reduce((a, o) => a + Number(o.share), 0) !== 100 ? '<div class="muted">
   if (capOpen.length) chk.push(`${capOpen.length} capital payment${capOpen.length === 1 ? ' isn\'t' : 's aren\'t'} on the asset register: ${capOpen.map(x => `${fmtDay(x.date)} ${e(x.desc)} ${fmt(x.amount)}`).join('; ')}.`);
   if ((d.capital || []).some(x => x.asset && x.asset.group === 'Improvements')) chk.push('Improvements are on the register as not depreciated. Some (such as fencing or landscaping) may have their own depreciation rate.');
   if (d.dep.boost) chk.push('Investment Boost: check each asset was new (or new to NZ) and isn\'t part of a residential building.');
-  h += `<h2>Assumptions to check</h2>${chk.length ? `<ul>${chk.map(x => `<li>${x}</li>`).join('')}</ul>` : '<div class="muted">None flagged.</div>'}`;
-
+  return chk;
+}
+function propPackCarryHtml(s, ty, d, rf, ringfenced) {
+  const { pnl } = d;
+  const e = v => escH(String(v ?? ''));
+  const row = (l, v, cls = '') => `<tr class="${cls}"><td>${l}</td><td class="n">${v}</td></tr>`;
+  let h = '';
   // Carry-forward balances
   const cf = [];
   if (pnl.mua) cf.push(row('Mixed-use quarantined loss: brought forward', fmt(pnl.mua.open)), pnl.mua.quarantined ? row('&nbsp;&nbsp;quarantined this year', fmt(pnl.mua.quarantined)) : '', pnl.mua.used ? row('&nbsp;&nbsp;used this year', '−' + fmt(pnl.mua.used)) : '', row('Mixed-use quarantined loss: carried forward', fmt(pnl.mua.close), 'tot'));
@@ -1664,7 +1680,7 @@ function downloadPropPackCsv() {
   const csv = '﻿' + rows.map(r => r.map(q).join(',')).join('\n');
   propDownload(propPackFileName(s, propTaxYear, 'csv'), csv, 'text/csv;charset=utf-8');
 }
-function propPackCardHtml() {
+function propPackCardHtml(s) {
   return `<div class="card">
     <div class="card-title" style="margin-bottom:4px">Year-end pack for your accountant</div>
     <div style="font-size:12px;color:var(--text3);margin-bottom:10px">Everything behind this year's P&amp;L: bookings, every transaction by line, use of the property, travel log, home office and depreciation. Open it to print or save as a PDF, and attach the spreadsheet for their working papers.</div>
@@ -1672,7 +1688,144 @@ function propPackCardHtml() {
       <button class="btn btn-primary" onclick="openPropPack()">Open pack</button>
       <button class="btn btn-secondary" onclick="downloadPropPackCsv()">Download spreadsheet (CSV)</button>
     </div>
+    ${propFinaliseHtml(s, propTaxYear)}
   </div>`;
+}
+
+// ── Finalise a year ──
+// Saves the year's figures (P&L lines, totals, owners' shares, carry-forward
+// balances) with the date, app version and tax rules version, in
+// s.property.finalised[ty]. Afterwards the Tax tab and the pack compare
+// today's figures with the saved ones and list any that changed, so a later
+// edit (a rate, an asset, a category) can't quietly alter a year already sent.
+// A year can't be finalised before it ends, while stays in it are still to be
+// paid out, or while it uses estimated rates.
+function propFinalFigures(s, ty) {
+  const pnl = computePropPnL(s, ty), p = propSettings(s);
+  const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+  const rows = [], add = (k, l, v, pct) => rows.push(pct ? [k, l, r2(v), 1] : [k, l, r2(v)]);
+  add('rent', 'Rent received', pnl.rent);
+  add('commissions', 'Commissions', pnl.commissions);
+  pnl.expenseLines.forEach(l => { if (Math.abs(l.amount) >= 0.005) add('line:' + l.id, (PROP_LINES.find(x => x.id === l.id) || {}).label || 'Depreciation', l.amount); });
+  if (pnl.depRecovered) add('depRecovered', 'Depreciation recovered', pnl.depRecovered);
+  add('totalExpenses', 'Total expenses', pnl.totalExpenses);
+  add('net', 'Net profit (loss)', pnl.net);
+  if (pnl.mua) add('taxNet', 'Profit (loss) for tax', pnl.taxNet);
+  if (pnl.share < 1) add('share', 'Income share', pnl.share * 100, true);
+  const taxNet = pnl.mua ? pnl.taxNet : pnl.net;
+  const owners = p.owners.filter(o => o.name && o.share);
+  owners.forEach(o => add('owner:' + o.name, `${o.name} (${o.share}%)`, taxNet * o.share / 100));
+  if (pnl.mua) add('muaClose', 'Quarantined loss carried forward', pnl.mua.close);
+  if (propBasisFor(s, ty) !== 'mixeduse') owners.forEach(o => {
+    const step = ownerRingfenceStep(ownerShareOfProperties(o.name, ty), ownerRingfenceOpening(o.name, ty));
+    if (step.close) add('rf:' + o.name, `${o.name}: ring-fenced loss carried forward`, step.close);
+  });
+  const dep = propDepreciationForYear(s, ty);
+  if (dep.rows.length) add('depClose', 'Closing book value of assets', dep.close);
+  return rows;
+}
+const propFinalised = (s, ty) => ((propSettings(s).finalised || {})[ty]) || null;
+// Figures that differ from the finalised ones: [{ l, was, now, pct }].
+function propFinalChanges(s, ty) {
+  const snap = propFinalised(s, ty); if (!snap) return [];
+  const live = propFinalFigures(s, ty), was = new Map(snap.figures.map(r => [r[0], r])), now = new Map(live.map(r => [r[0], r]));
+  const out = [];
+  [...new Set([...was.keys(), ...now.keys()])].forEach(k => {
+    const a = was.get(k), b = now.get(k), va = a ? a[2] : 0, vb = b ? b[2] : 0;
+    if (Math.abs(va - vb) >= 0.005) out.push({ l: (b || a)[1], was: va, now: vb, pct: !!(b || a)[3] });
+  });
+  return out;
+}
+// Why a year can't be finalised yet (plain text).
+function propFinaliseBlockers(s, ty) {
+  const out = [], { end } = taxYearRange(ty);
+  if (end > todayLocal()) out.push(`The ${taxYearLabel(ty)} tax year doesn't end until ${fmtDay(addDaysIso(end, -1))}.`);
+  const pnl = computePropPnL(s, ty), up = pnl.y.upcoming.count || 0;
+  if (up) out.push(`${up} stay${up === 1 ? ' in the year hasn\'t' : 's in the year haven\'t'} been paid out yet. Import the latest bookings file, or mark ${up === 1 ? 'it' : 'them'} cancelled.`);
+  const ir = pnl.interestRule || {};
+  if (pnl.interestPaid && ir.rule && ir.rule.status === 'estimate') out.push(`The interest % for ${taxYearLabel(ty)} is an estimate, carried over from ${taxYearLabel(ir.rule.ty)}.`);
+  const tr = pnl.travel;
+  if (tr.trips && tr.rateSource === 'estimate') out.push(`IRD hasn't published the ${taxYearLabel(ty)} kilometre rates yet, so ${taxYearLabel(tr.ird.ty)}'s are being used. Enter your own rate on the Travel line, or wait for IRD (usually June).`);
+  if (tr.trips && tr.rateMissing) out.push(`Trips are logged but there's no kilometre rate for ${taxYearLabel(ty)}. Enter it from the Travel line.`);
+  return out;
+}
+const propFinalVal = (v, pct) => pct ? `${Math.round(v * 10) / 10}%` : (v < 0 ? '−' : '') + fmt(v);
+function propFinaliseHtml(s, ty) {
+  const snap = propFinalised(s, ty);
+  const box = 'margin-top:12px;padding-top:12px;border-top:0.5px solid var(--border)';
+  if (snap) {
+    const ch = propFinalChanges(s, ty);
+    return `<div style="${box}">
+      <div style="font-size:13px;font-weight:600;color:var(--text)">✓ Finalised ${fmtDay(snap.at)}</div>
+      ${ch.length ? `<div style="font-size:12px;color:#d97706;margin:6px 0">${ch.length} figure${ch.length === 1 ? ' has' : 's have'} changed since:</div>
+        ${ch.map(c => `<div class="mort-part-row" style="font-size:12px;padding:3px 0;gap:10px"><span class="mort-part-name">${escH(c.l)}</span><span style="white-space:nowrap">${propFinalVal(c.was, c.pct)} → <strong>${propFinalVal(c.now, c.pct)}</strong></span></div>`).join('')}
+        <div style="font-size:11px;color:var(--text3);margin:6px 0 8px">If your accountant already has the pack, check whether they need the change. Finalise again to save today's figures.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-secondary" style="font-size:12px;padding:5px 10px" onclick="openPropFinalise()">Finalise again</button><button class="btn btn-secondary" style="font-size:12px;padding:5px 10px" onclick="unfinalisePropYear()">Undo finalise</button></div>`
+      : `<div style="font-size:12px;color:var(--text3);margin-top:2px">The figures haven't changed since. If anything changes, it will be listed here and in the pack. <a href="#" onclick="unfinalisePropYear();return false" style="color:var(--teal);text-decoration:none">Undo finalise</a></div>`}
+    </div>`;
+  }
+  const bl = propFinaliseBlockers(s, ty);
+  return `<div style="${box}">
+    <div style="font-size:13px;font-weight:600;color:var(--text)">Finalise ${taxYearLabel(ty)}</div>
+    <div style="font-size:12px;color:var(--text3);margin:2px 0 8px">Once the pack has gone to your accountant, finalise the year to save its figures. Any later change to them is then flagged here and in the pack.</div>
+    ${bl.length ? `<div style="font-size:12px;color:var(--text2);margin-bottom:8px">Not yet:<ul style="margin:4px 0 0;padding-left:18px">${bl.map(x => `<li>${escH(x)}</li>`).join('')}</ul></div>` : ''}
+    <button class="btn ${bl.length ? 'btn-secondary' : 'btn-primary'}" ${bl.length ? 'disabled' : ''} onclick="openPropFinalise()">Finalise year</button>
+  </div>`;
+}
+function openPropFinalise() {
+  const s = currentPropStream(); if (!s) return;
+  const ty = propTaxYear, bl = propFinaliseBlockers(s, ty);
+  if (bl.length) { alert(bl.join('\n')); return; }
+  const chk = propPackChecks(s, ty, propPackData(s, ty));
+  const pnl = computePropPnL(s, ty);
+  document.getElementById('modal-title').textContent = `Finalise ${taxYearLabel(ty)}`;
+  document.querySelector('.modal-box').classList.remove('modal-wide');
+  document.getElementById('modal-body').innerHTML = `
+    <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:10px">Saves ${escH(s.name)}'s ${taxYearLabel(ty)} figures as sent to your accountant: net ${pnl.net < 0 ? 'loss' : 'profit'} <strong>${fmt(pnl.net)}</strong>. You can still change anything afterwards; changes to these figures will be listed.</div>
+    ${chk.length ? `<div style="font-size:12px;font-weight:600;color:var(--text2);margin-bottom:4px">The pack asks your accountant to check:</div><ul style="font-size:12px;color:var(--text3);margin:0 0 10px;padding-left:18px;line-height:1.5">${chk.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" id="prop-fin-dl" checked> Download a copy of the finalised pack</label>`;
+  const ok = document.getElementById('modal-confirm');
+  ok.style.display = ''; ok.textContent = 'Finalise';
+  ok.onclick = () => {
+    const dl = document.getElementById('prop-fin-dl').checked;
+    finalisePropYear(s, ty);
+    closeModal();
+    if (dl) propDownload(propPackFileName(s, ty, 'html'), propPackHtml(s, ty), 'text/html');
+  };
+  document.getElementById('modal').classList.add('open');
+}
+function finalisePropYear(s, ty) {
+  const p = propSettings(s);
+  const snap = { at: todayLocal(), app: APP_VERSION, rules: NZ_TAX_RULES_VERSION, figures: propFinalFigures(s, ty) };
+  s.property = { ...p, finalised: { ...(p.finalised || {}), [ty]: snap } };
+  scheduleSave(); renderProperty();
+  showToast(`${taxYearLabel(ty)} finalised`);
+}
+function unfinalisePropYear() {
+  const s = currentPropStream(); if (!s) return;
+  const ty = propTaxYear;
+  if (!confirm(`Undo finalising ${taxYearLabel(ty)}? The saved figures are removed, so later changes won't be flagged.`)) return;
+  const p = propSettings(s), f = { ...(p.finalised || {}) };
+  delete f[ty];
+  s.property = { ...p, finalised: f };
+  scheduleSave(); renderProperty();
+}
+// Top of the pack: finalised (with any changes since), or a draft notice.
+function propPackStatusHtml(s, ty) {
+  const snap = propFinalised(s, ty), m = (v, pct) => propFinalVal(v, pct);
+  const boxCss = 'border:1.5px solid #1a1a1a;border-radius:6px;padding:10px 12px;margin:14px 0';
+  if (snap) {
+    const ch = propFinalChanges(s, ty);
+    return `<div style="${boxCss}"><strong>Finalised ${fmtDay(snap.at)}</strong>${ch.length
+      ? `. <strong style="color:#b45309">${ch.length} figure${ch.length === 1 ? ' has' : 's have'} changed since:</strong>
+        <table style="margin-top:6px"><thead><tr><th>Figure</th><th class="n">Finalised</th><th class="n">Now</th></tr></thead><tbody>${ch.map(c => `<tr><td>${escH(c.l)}</td><td class="n">${m(c.was, c.pct)}</td><td class="n">${m(c.now, c.pct)}</td></tr>`).join('')}</tbody></table>
+        <div class="muted">This pack shows today's figures.</div>`
+      : '. The figures below are the ones finalised.'}</div>`;
+  }
+  const bl = propFinaliseBlockers(s, ty);
+  if (!bl.length) return '';
+  return `<div style="position:fixed;top:45%;left:0;right:0;text-align:center;font-size:110px;font-weight:800;color:rgba(0,0,0,0.06);transform:rotate(-24deg);pointer-events:none;z-index:0">DRAFT</div>
+<div style="${boxCss}"><strong>Draft.</strong> These figures may still change:<ul style="margin:4px 0 0;padding-left:18px">${bl.map(x => `<li>${escH(x)}</li>`).join('')}</ul></div>`;
 }
 
 // ── Year-end checklist (Tax tab) and setup check (Setup tab) ──
@@ -2781,7 +2934,7 @@ function propTaxHtml(s) {
     </div>
     ${pnl.mua ? propMuaCardHtml(s, pnl) : ''}
     ${propForecastCardHtml(pnl)}
-    ${pnl.forecast ? '' : propPackCardHtml()}
+    ${pnl.forecast ? '' : propPackCardHtml(s)}
     <div class="card">
       <div class="card-title" style="margin-bottom:4px">Check against your accountant</div>
       <div style="font-size:12px;color:var(--text3);margin-bottom:8px">Type in the figures from the accountant's statement for this tax year to see where the app differs. Accountants don't all show rent and platform fees the same way (gross or net of fees), so if those two differ, compare <strong>net profit</strong>.</div>
