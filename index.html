@@ -1219,6 +1219,8 @@
           <div><div style="font-size:11px;color:var(--text3)">Balance change</div><div class="metric-value pos" style="font-size:17px" id="mort-paid-year">—</div></div>
           <div><div style="font-size:11px;color:var(--text3)">Repayments</div><div class="metric-value" style="font-size:17px" id="mort-repaid-year">—</div></div>
         </div>
+        <div id="mort-paid-breakdown" style="display:none"></div>
+        <button class="btn btn-secondary" id="mort-paid-toggle" style="margin-top:10px;padding:4px 10px;font-size:12px" onclick="toggleDebtPaidBreakdown()" aria-expanded="false">Show breakdown</button>
         <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.45">Balance change is how far your recorded balances came down. Repayments is what you paid out in <a href="#" onclick="openDebtRepayCats();return false" style="color:var(--teal);text-decoration:none">your repayment categories</a>, interest included.</div>
       </div>
       <div id="mort-cards"></div>
@@ -1855,7 +1857,7 @@ function paywallHtml(reason) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Shown at the bottom of Settings so it's obvious which build a device is
 // running. Bump on every release (YYYY.MM.DD, plus .N for same-day releases).
-const APP_VERSION = '2026.12.21.1'; // also update property.js?v= further down
+const APP_VERSION = '2026.12.21.2'; // also update property.js?v= further down
 // Version of the saved data's shape. Bump it whenever a release adds a saved
 // key or field that an older copy of the app would drop when it saves: a copy
 // that finds newer data in the cloud stops saving and asks to be reloaded.
@@ -2767,15 +2769,22 @@ function debtRepaySet(g) {
 }
 // Money paid out in the repayment categories during a calendar year (refunds
 // and drawdowns in those categories are left out, not netted off).
-function debtRepaidInYear(yr) {
-  const sets = {};
-  debtRepayGroups().forEach(g => { sets[g.key] = debtRepaySet(g); });
-  return transactions.reduce((sum, t) => {
-    if (t.amount >= 0 || t.date.getFullYear() !== yr) return sum;
-    const set = sets[String(t.stream || 'personal')];
-    return set && set.has(t.cat) ? sum - t.amount : sum;
-  }, 0);
+function debtRepaidByCat(yr) {
+  const groups = debtRepayGroups(), sets = {}, names = {}, by = {};
+  groups.forEach(g => { sets[g.key] = debtRepaySet(g); names[g.key] = g.name; });
+  transactions.forEach(t => {
+    if (t.amount >= 0 || t.date.getFullYear() !== yr) return;
+    const k = String(t.stream || 'personal'), set = sets[k];
+    if (!set || !set.has(t.cat)) return;
+    const id = k + '|' + t.cat;
+    if (!by[id]) by[id] = {cat:t.cat, stream:k === 'personal' ? '' : (names[k] || ''), amount:0};
+    by[id].amount -= t.amount;
+  });
+  return Object.values(by).sort((a,b) => b.amount - a.amount);
 }
+function debtRepaidInYear(yr) { return debtRepaidByCat(yr).reduce((s, r) => s + r.amount, 0); }
+let debtPaidOpen = false;
+function toggleDebtPaidBreakdown() { debtPaidOpen = !debtPaidOpen; renderDebt(); }
 function openDebtRepayCats() {
   const groups = debtRepayGroups().filter(g => g.cats.length);
   document.getElementById('modal-title').textContent = 'Repayment categories';
@@ -2833,19 +2842,42 @@ function renderDebt() {
   const yr = debtPaidYear, yrStart = `${yr}-01-01`, yrEnd = `${yr}-12-31`;
   const paidFor = (hist, key) => {
     if (!hist || !hist.length) return 0;
-    const sorted = hist.slice().sort((a,b)=>a.date<b.date?-1:1);
-    const before = sorted.filter(h=>h.date<yrStart);
-    const inYear = sorted.filter(h=>h.date>=yrStart && h.date<=yrEnd);
-    if (!inYear.length) return 0;
+    const day = h => String(h.date).slice(0,10);
+    const sorted = hist.slice().sort((a,b)=>day(a)<day(b)?-1:1);
+    const before = sorted.filter(h=>day(h)<yrStart);
+    const inYear = sorted.filter(h=>day(h)>=yrStart && day(h)<=yrEnd);
+    if (!inYear.length) return null;
     const base = before.length ? before[before.length-1] : inYear[0];
     return base[key] - inYear[inYear.length-1][key];
   };
-  const paid = mortgages.reduce((s,m)=>s+paidFor(m.history,'total'),0) + otherDebts.reduce((s,d)=>s+paidFor(d.history,'value'),0);
+  const debtRows = [
+    ...mortgages.map(m=>({name:m.name, type:'Mortgage', change:paidFor(m.history,'total')})),
+    ...otherDebts.map(d=>({name:d.name, type:d.type && d.type.toLowerCase() !== String(d.name).toLowerCase() ? d.type : '', change:paidFor(d.history,'value')})),
+  ];
+  const paid = debtRows.reduce((s,r)=>s+(r.change||0),0);
+  const repaidRows = debtRepaidByCat(yr);
+  const bd = document.getElementById('mort-paid-breakdown'), tg = document.getElementById('mort-paid-toggle');
+  tg.textContent = debtPaidOpen ? 'Hide breakdown' : 'Show breakdown';
+  tg.setAttribute('aria-expanded', String(debtPaidOpen));
+  bd.style.display = debtPaidOpen ? '' : 'none';
+  if (debtPaidOpen) {
+    const row = (name, sub, val, cls) => `<div class="mort-part-row" style="padding:4px 0;gap:10px"><span class="mort-part-name" style="min-width:0">${escH(name)}${sub ? ` <span style="font-size:11px;color:var(--text3)">${escH(sub)}</span>` : ''}</span><span class="mort-part-bal ${cls||''}" style="white-space:nowrap">${val}</span></div>`;
+    bd.innerHTML =
+      `<div class="mort-history-label">Balance change by debt</div>` +
+      (debtRows.length ? debtRows.map(r => r.change === null
+        ? row(r.name, r.type, '<span style="color:var(--text3);font-size:12px">no balance recorded</span>')
+        : row(r.name, r.type, (r.change < 0 ? '+' : '') + fmt(r.change), r.change < 0 ? 'neg' : '')).join('')
+        : `<div style="font-size:13px;color:var(--text3)">No debts yet.</div>`) +
+      `<div class="mort-history-label">Repayments by category</div>` +
+      (repaidRows.length ? repaidRows.map(r => row(r.cat, r.stream, fmt(r.amount))).join('')
+        : `<div style="font-size:13px;color:var(--text3)">No payments in your repayment categories in ${yr}.</div>`) +
+      `<div style="font-size:11px;color:var(--text3);margin-top:6px;line-height:1.45">A + on a debt means its balance went up.</div>`;
+  }
   document.getElementById('mort-paid-label').textContent = `Debt paid off in ${yr}`;
   const paidEl = document.getElementById('mort-paid-year');
   paidEl.textContent = fmtM(paid);
   paidEl.className = 'metric-value ' + (paid < 0 ? 'neg' : 'pos');
-  document.getElementById('mort-repaid-year').textContent = fmtM(debtRepaidInYear(yr));
+  document.getElementById('mort-repaid-year').textContent = fmtM(repaidRows.reduce((s,r)=>s+r.amount,0));
 }
 function drawAllDebtCharts() {
   mortgages.forEach(m => {
@@ -4215,7 +4247,7 @@ function deleteRecurring(i) {
 // Property module lives in property.js (loaded next). Keep its ?v= in step
 // with APP_VERSION so browsers fetch the new copy on each release.
 </script>
-<script src="property.js?v=2026.12.21.1"></script>
+<script src="property.js?v=2026.12.21.2"></script>
 <script>
 // ─── Persistence ──────────────────────────────────────────────────────────────
 let saveTimer;
