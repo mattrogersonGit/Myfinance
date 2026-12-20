@@ -5,10 +5,33 @@
 // invoked as a Supabase Edge Function, never called directly from the client
 // with elevated privileges of its own.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import Stripe from 'https://esm.sh/stripe@14.21.0?target=deno';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+// Project-wide secret, shared with stripe-webhook. Without it the account is
+// still deleted, but subscriptions must be cancelled in Stripe by hand.
+const STRIPE_KEY = Deno.env.get('STRIPE_SECRET_KEY');
+const stripe = STRIPE_KEY ? new Stripe(STRIPE_KEY, { httpClient: Stripe.createFetchHttpClient(), apiVersion: '2024-04-10' }) : null;
+
+// Cancel every live subscription for these Stripe customers and any other
+// customer with the user's email (each Payment Link checkout can make a new
+// customer), so a deleted account is never charged again.
+async function cancelSubscriptions(customerIds: string[], email: string | undefined) {
+  if (!stripe) { console.warn('delete-account: STRIPE_SECRET_KEY not set; subscriptions not cancelled'); return; }
+  const ids = new Set(customerIds.filter(Boolean));
+  if (email) (await stripe.customers.list({ email, limit: 20 })).data.forEach(c => ids.add(c.id));
+  for (const id of ids) {
+    const subs = await stripe.subscriptions.list({ customer: id, status: 'all', limit: 20 });
+    for (const s of subs.data) {
+      if (['active', 'trialing', 'past_due', 'unpaid', 'incomplete'].includes(s.status)) {
+        await stripe.subscriptions.cancel(s.id);
+        console.log('delete-account: cancelled', s.id);
+      }
+    }
+  }
+}
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -46,6 +69,18 @@ Deno.serve(async (req) => {
       .select('household_id, role')
       .eq('user_id', userId);
     if (memErr) throw memErr;
+
+    // Stop billing first: if this fails, nothing is deleted and they can retry.
+    // Shared households another member keeps aren't touched (only the ones
+    // this login is the last member of, plus anything under their email).
+    const custIds: string[] = [];
+    for (const m of memberships || []) {
+      const { count } = await admin.from('household_members').select('*', { count: 'exact', head: true }).eq('household_id', m.household_id);
+      if ((count ?? 0) > 1) continue;
+      const { data: hh } = await admin.from('households').select('stripe_customer_id').eq('id', m.household_id).maybeSingle();
+      if (hh?.stripe_customer_id) custIds.push(hh.stripe_customer_id);
+    }
+    await cancelSubscriptions(custIds, userData.user.email);
 
     for (const membership of memberships || []) {
       const householdId = membership.household_id;
