@@ -1207,12 +1207,19 @@
         <div class="metric"><div class="metric-label">Mortgages</div><div class="metric-value" style="font-size:17px" id="mort-mortgage-total">—</div></div>
         <div class="metric"><div class="metric-label">Other</div><div class="metric-value" style="font-size:17px" id="mort-other-total">—</div></div>
       </div>
-      <div class="metric" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <div><div class="metric-label" id="mort-paid-label">Paid off this year</div><div class="metric-value pos" style="font-size:17px" id="mort-paid-year">—</div></div>
-        <div style="display:flex;align-items:center;gap:6px">
-          <button class="btn btn-secondary" style="padding:4px 10px" onclick="changeDebtPaidYear(-1)" aria-label="Previous year">‹</button>
-          <button class="btn btn-secondary" style="padding:4px 10px" onclick="changeDebtPaidYear(1)" aria-label="Next year">›</button>
+      <div class="metric" style="margin-bottom:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div class="metric-label" id="mort-paid-label" style="margin:0">Debt paid off this year</div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button class="btn btn-secondary" style="padding:4px 10px" onclick="changeDebtPaidYear(-1)" aria-label="Previous year">‹</button>
+            <button class="btn btn-secondary" style="padding:4px 10px" onclick="changeDebtPaidYear(1)" aria-label="Next year">›</button>
+          </div>
         </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
+          <div><div style="font-size:11px;color:var(--text3)">Balance change</div><div class="metric-value pos" style="font-size:17px" id="mort-paid-year">—</div></div>
+          <div><div style="font-size:11px;color:var(--text3)">Repayments</div><div class="metric-value" style="font-size:17px" id="mort-repaid-year">—</div></div>
+        </div>
+        <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.45">Balance change is how far your recorded balances came down. Repayments is what you paid out in <a href="#" onclick="openDebtRepayCats();return false" style="color:var(--teal);text-decoration:none">your repayment categories</a>, interest included.</div>
       </div>
       <div id="mort-cards"></div>
     </div>
@@ -1848,11 +1855,11 @@ function paywallHtml(reason) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Shown at the bottom of Settings so it's obvious which build a device is
 // running. Bump on every release (YYYY.MM.DD, plus .N for same-day releases).
-const APP_VERSION = '2026.12.17.1'; // also update property.js?v= further down
+const APP_VERSION = '2026.12.21.1'; // also update property.js?v= further down
 // Version of the saved data's shape. Bump it whenever a release adds a saved
 // key or field that an older copy of the app would drop when it saves: a copy
 // that finds newer data in the cloud stops saving and asks to be reloaded.
-const DATA_SCHEMA = 22; // 22: paidBy on property assets (ids of the capital-line transactions or costs that paid for them); 'capital' report line and 'Improvements' asset group. 21: writeOff (low-value write-off) and boost (Investment Boost) on property assets. 20: frcByYear in property settings (flat-rate credits include/exclude per tax year). 19: bookings cancelSet (yes/no, set by hand), cancelFrom (export), unpaidOk (past unpaid stay still due). 18: akahuManual on other debts (kept by hand, hidden from linking). 12: Akahu loan-interest link on accounts (akahu.ids, loanNames, interest {cat, repCat}). 11: Akahu link on savings (savings.akahu {ids, names}, akahuSynced). 10: rules can rename (rename), rawDesc keeps the bank's wording on renamed transactions. 9: Akahu link on accounts (akahu, akahuSynced, akahuLast), akahuId on transactions and deleted records. 8: Akahu link on mortgages (akahu per part, akahuSynced). 7: Akahu link on investments (akahu, akahuSynced). 6: vehicle type and interest limitation rule in property settings. 5: manual payout matches (linkTxn / rejectTxn on payouts). 4: ring-fenced loss brought forward on tax returns. 2: repair days, below-market flags, actual-cost basis. 3: basis per year, property value, mixed-use quarantine
+const DATA_SCHEMA = 23; // 23: debtRepayCats (categories counted as debt repayments, by stream). 22: paidBy on property assets (ids of the capital-line transactions or costs that paid for them); 'capital' report line and 'Improvements' asset group. 21: writeOff (low-value write-off) and boost (Investment Boost) on property assets. 20: frcByYear in property settings (flat-rate credits include/exclude per tax year). 19: bookings cancelSet (yes/no, set by hand), cancelFrom (export), unpaidOk (past unpaid stay still due). 18: akahuManual on other debts (kept by hand, hidden from linking). 12: Akahu loan-interest link on accounts (akahu.ids, loanNames, interest {cat, repCat}). 11: Akahu link on savings (savings.akahu {ids, names}, akahuSynced). 10: rules can rename (rename), rawDesc keeps the bank's wording on renamed transactions. 9: Akahu link on accounts (akahu, akahuSynced, akahuLast), akahuId on transactions and deleted records. 8: Akahu link on mortgages (akahu per part, akahuSynced). 7: Akahu link on investments (akahu, akahuSynced). 6: vehicle type and interest limitation rule in property settings. 5: manual payout matches (linkTxn / rejectTxn on payouts). 4: ring-fenced loss brought forward on tax returns. 2: repair days, below-market flags, actual-cost basis. 3: basis per year, property value, mixed-use quarantine
 let sbNeedsUpdate = false;
 document.getElementById('app-version').textContent = 'MyFinance v' + APP_VERSION;
 // new Date().toISOString().slice(0,10) converts to UTC first, so anyone east
@@ -2745,6 +2752,54 @@ function mortgageCardHtml(m, key, isFirst, isLast) {
   </div>`;
 }
 let debtPaidYear = new Date().getFullYear();
+// Categories whose payments count as debt repayments, by stream:
+// {personal:[names], <streamId>:[names]}. A stream with no saved list uses the
+// suggested ones (mortgage/loan/debt/repayment names, not interest).
+let debtRepayCats = null;
+const debtRepaySuggested = name => /mortgage|loan|debt|repay/i.test(name) && !/interest/i.test(name);
+function debtRepayGroups() {
+  return [{key:'personal', name:'Personal', cats:CATS},
+    ...otherIncomeStreams.map(s => ({key:String(s.id), name:s.name, cats:s.cats || []}))];
+}
+function debtRepaySet(g) {
+  const saved = debtRepayCats && debtRepayCats[g.key];
+  return new Set(saved || g.cats.filter(c => debtRepaySuggested(c.name)).map(c => c.name));
+}
+// Money paid out in the repayment categories during a calendar year (refunds
+// and drawdowns in those categories are left out, not netted off).
+function debtRepaidInYear(yr) {
+  const sets = {};
+  debtRepayGroups().forEach(g => { sets[g.key] = debtRepaySet(g); });
+  return transactions.reduce((sum, t) => {
+    if (t.amount >= 0 || t.date.getFullYear() !== yr) return sum;
+    const set = sets[String(t.stream || 'personal')];
+    return set && set.has(t.cat) ? sum - t.amount : sum;
+  }, 0);
+}
+function openDebtRepayCats() {
+  const groups = debtRepayGroups().filter(g => g.cats.length);
+  document.getElementById('modal-title').textContent = 'Repayment categories';
+  document.querySelector('.modal-box').classList.remove('modal-wide');
+  document.getElementById('modal-body').innerHTML =
+    `<div style="font-size:12px;color:var(--text3);margin-bottom:12px;line-height:1.5">Money paid out in the ticked categories counts as debt repayments on the Debt page.</div>` +
+    groups.map(g => {
+      const set = debtRepaySet(g);
+      return `${groups.length > 1 ? `<div class="mort-history-label">${escH(g.name)}</div>` : ''}<div style="margin-bottom:12px">` +
+        g.cats.map(c => `<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;cursor:pointer"><input type="checkbox" data-g="${escH(g.key)}" value="${escH(c.name)}" ${set.has(c.name) ? 'checked' : ''}> ${c.emoji || ''} ${escH(c.name)}</label>`).join('') +
+        `</div>`;
+    }).join('');
+  const ok = document.getElementById('modal-confirm');
+  ok.style.display = '';
+  ok.textContent = 'Save';
+  ok.onclick = () => {
+    const next = {};
+    groups.forEach(g => { next[g.key] = []; });
+    document.querySelectorAll('#modal-body input[data-g]').forEach(i => { if (i.checked) next[i.dataset.g].push(i.value); });
+    debtRepayCats = next;
+    closeModal(); renderDebt(); scheduleSave();
+  };
+  document.getElementById('modal').classList.add('open');
+}
 function changeDebtPaidYear(delta) {
   debtPaidYear += delta;
   renderDebt();
@@ -2786,8 +2841,11 @@ function renderDebt() {
     return base[key] - inYear[inYear.length-1][key];
   };
   const paid = mortgages.reduce((s,m)=>s+paidFor(m.history,'total'),0) + otherDebts.reduce((s,d)=>s+paidFor(d.history,'value'),0);
-  document.getElementById('mort-paid-label').textContent = `Paid off in ${yr}`;
-  document.getElementById('mort-paid-year').textContent = fmtM(paid);
+  document.getElementById('mort-paid-label').textContent = `Debt paid off in ${yr}`;
+  const paidEl = document.getElementById('mort-paid-year');
+  paidEl.textContent = fmtM(paid);
+  paidEl.className = 'metric-value ' + (paid < 0 ? 'neg' : 'pos');
+  document.getElementById('mort-repaid-year').textContent = fmtM(debtRepaidInYear(yr));
 }
 function drawAllDebtCharts() {
   mortgages.forEach(m => {
@@ -4157,7 +4215,7 @@ function deleteRecurring(i) {
 // Property module lives in property.js (loaded next). Keep its ?v= in step
 // with APP_VERSION so browsers fetch the new copy on each release.
 </script>
-<script src="property.js?v=2026.12.17.1"></script>
+<script src="property.js?v=2026.12.21.1"></script>
 <script>
 // ─── Persistence ──────────────────────────────────────────────────────────────
 let saveTimer;
@@ -4201,7 +4259,7 @@ function getDataObj() {
   return {
     schema: DATA_SCHEMA, appVersion: APP_VERSION,
     transactions: transactions.map(t=>({...t,date:t.date.toISOString()})),
-    rules, investments, mortgages, savings, property, otherDebts, otherIncomeStreams, debtOrder, pendingTxns, budgets, accounts, recurring,
+    rules, investments, mortgages, savings, property, otherDebts, otherIncomeStreams, debtOrder, debtRepayCats, pendingTxns, budgets, accounts, recurring,
     bookings, propPayouts, propDays, taxReturns, propCosts, ignoredTxns,
     cats: CATS,
     tombstones,
@@ -4293,6 +4351,7 @@ function loadDataObj(obj) {
     if (!s.budgets) s.budgets = (obj.otherBudgets && Object.keys(obj.otherBudgets).length) ? JSON.parse(JSON.stringify(obj.otherBudgets)) : {};
   });
   if (obj.debtOrder) debtOrder = obj.debtOrder;
+  if ('debtRepayCats' in obj) debtRepayCats = obj.debtRepayCats || null;
   if (obj.bookings) bookings = obj.bookings;
   if (obj.propPayouts) propPayouts = obj.propPayouts;
   if (obj.propDays) propDays = obj.propDays;
