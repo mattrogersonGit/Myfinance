@@ -1235,14 +1235,28 @@
         <div class="metric"><div class="metric-label">Debt</div><div class="metric-value neg" style="font-size:17px" id="nw2-debt">—</div></div>
         <div class="metric"><div class="metric-label">Net Worth</div><div class="metric-value pos" style="font-size:17px" id="nw2-total">—</div></div>
       </div>
+      <div class="metric" style="margin-bottom:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div class="metric-label" id="ag-label" style="margin:0">Asset growth this year</div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button class="btn btn-secondary" id="ag-prev" style="padding:4px 10px" onclick="changeAssetGrowthYear(-1)" aria-label="Previous year">‹</button>
+            <button class="btn btn-secondary" id="ag-next" style="padding:4px 10px" onclick="changeAssetGrowthYear(1)" aria-label="Next year">›</button>
+            <button class="btn btn-secondary" id="ag-all" style="padding:4px 10px;font-size:12px" onclick="toggleAssetGrowthAll()" aria-pressed="false">All time</button>
+          </div>
+        </div>
+        <div class="metric-value pos" style="font-size:17px;margin-top:8px" id="ag-total">—</div>
+        <div id="ag-breakdown" style="display:none"></div>
+        <button class="btn btn-secondary" id="ag-toggle" style="margin-top:10px;padding:4px 10px;font-size:12px" onclick="toggleAssetGrowthBreakdown()" aria-expanded="false">Show breakdown</button>
+        <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.45">How much your recorded values went up: savings, investments and property. Money you put in counts too, so this isn't investment return.</div>
+      </div>
 
       <div class="card">
         <div class="card-title-row">
           <div class="card-title">Property</div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div class="input-group"><label>Home ($)</label><input type="number" id="prop-home-val" value="0" oninput="recalcNetWorth()"></div>
-          <div class="input-group"><label>Other property ($)</label><input type="number" id="prop-beach-val" value="0" oninput="recalcNetWorth()"></div>
+          <div class="input-group"><label>Home ($)</label><input type="number" id="prop-home-val" value="0" oninput="recalcNetWorth(true)"></div>
+          <div class="input-group"><label>Other property ($)</label><input type="number" id="prop-beach-val" value="0" oninput="recalcNetWorth(true)"></div>
         </div>
         <div class="stat-row"><span class="stat-label">Combined property</span><span class="stat-val" id="prop-combined">—</span></div>
         <div class="stat-row"><span class="stat-label">Combined equity</span><span class="stat-val pos" id="prop-equity">—</span></div>
@@ -1857,11 +1871,11 @@ function paywallHtml(reason) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Shown at the bottom of Settings so it's obvious which build a device is
 // running. Bump on every release (YYYY.MM.DD, plus .N for same-day releases).
-const APP_VERSION = '2026.12.21.3'; // also update property.js?v= further down
+const APP_VERSION = '2026.12.21.4'; // also update property.js?v= further down
 // Version of the saved data's shape. Bump it whenever a release adds a saved
 // key or field that an older copy of the app would drop when it saves: a copy
 // that finds newer data in the cloud stops saving and asks to be reloaded.
-const DATA_SCHEMA = 24; // 24: finalised years on property settings (s.property.finalised[ty] = {at, app, rules, figures}). 23: debtRepayCats (categories counted as debt repayments, by stream). 22: paidBy on property assets (ids of the capital-line transactions or costs that paid for them); 'capital' report line and 'Improvements' asset group. 21: writeOff (low-value write-off) and boost (Investment Boost) on property assets. 20: frcByYear in property settings (flat-rate credits include/exclude per tax year). 19: bookings cancelSet (yes/no, set by hand), cancelFrom (export), unpaidOk (past unpaid stay still due). 18: akahuManual on other debts (kept by hand, hidden from linking). 12: Akahu loan-interest link on accounts (akahu.ids, loanNames, interest {cat, repCat}). 11: Akahu link on savings (savings.akahu {ids, names}, akahuSynced). 10: rules can rename (rename), rawDesc keeps the bank's wording on renamed transactions. 9: Akahu link on accounts (akahu, akahuSynced, akahuLast), akahuId on transactions and deleted records. 8: Akahu link on mortgages (akahu per part, akahuSynced). 7: Akahu link on investments (akahu, akahuSynced). 6: vehicle type and interest limitation rule in property settings. 5: manual payout matches (linkTxn / rejectTxn on payouts). 4: ring-fenced loss brought forward on tax returns. 2: repair days, below-market flags, actual-cost basis. 3: basis per year, property value, mixed-use quarantine
+const DATA_SCHEMA = 25; // 25: property.history (dated home/other property values, recorded when edited). 24: finalised years on property settings (s.property.finalised[ty] = {at, app, rules, figures}). 23: debtRepayCats (categories counted as debt repayments, by stream). 22: paidBy on property assets (ids of the capital-line transactions or costs that paid for them); 'capital' report line and 'Improvements' asset group. 21: writeOff (low-value write-off) and boost (Investment Boost) on property assets. 20: frcByYear in property settings (flat-rate credits include/exclude per tax year). 19: bookings cancelSet (yes/no, set by hand), cancelFrom (export), unpaidOk (past unpaid stay still due). 18: akahuManual on other debts (kept by hand, hidden from linking). 12: Akahu loan-interest link on accounts (akahu.ids, loanNames, interest {cat, repCat}). 11: Akahu link on savings (savings.akahu {ids, names}, akahuSynced). 10: rules can rename (rename), rawDesc keeps the bank's wording on renamed transactions. 9: Akahu link on accounts (akahu, akahuSynced, akahuLast), akahuId on transactions and deleted records. 8: Akahu link on mortgages (akahu per part, akahuSynced). 7: Akahu link on investments (akahu, akahuSynced). 6: vehicle type and interest limitation rule in property settings. 5: manual payout matches (linkTxn / rejectTxn on payouts). 4: ring-fenced loss brought forward on tax returns. 2: repair days, below-market flags, actual-cost basis. 3: basis per year, property value, mixed-use quarantine
 let sbNeedsUpdate = false;
 document.getElementById('app-version').textContent = 'MyFinance v' + APP_VERSION;
 // new Date().toISOString().slice(0,10) converts to UTC first, so anyone east
@@ -3278,9 +3292,66 @@ function openUpdateSavings() {
   };
   document.getElementById('modal').classList.add('open');
 }
-function recalcNetWorth() {
+// Change in a recorded value over a period: the last entry before the period
+// (or its first entry, if the item started during it) to the last entry in it.
+// null when nothing was recorded in the period. Dates compared by day.
+function histChange(hist, key, from, to) {
+  if (!hist || !hist.length) return null;
+  const day = h => String(h.date).slice(0,10);
+  const sorted = hist.slice().sort((a,b)=>day(a)<day(b)?-1:day(a)>day(b)?1:0);
+  const before = sorted.filter(h=>day(h)<from), inRange = sorted.filter(h=>day(h)>=from && day(h)<=to);
+  if (!inRange.length) return null;
+  const base = before.length ? before[before.length-1] : inRange[0], end = inRange[inRange.length-1];
+  return { change:(Number(end[key])||0) - (Number(base[key])||0), since:day(base), to:day(end) };
+}
+let assetGrowthYear = new Date().getFullYear(), assetGrowthAll = false, assetGrowthOpen = false;
+function changeAssetGrowthYear(d) { assetGrowthAll = false; assetGrowthYear += d; renderAssetGrowth(); }
+function toggleAssetGrowthAll() { assetGrowthAll = !assetGrowthAll; renderAssetGrowth(); }
+function toggleAssetGrowthBreakdown() { assetGrowthOpen = !assetGrowthOpen; renderAssetGrowth(); }
+function renderAssetGrowth() {
+  const totalEl = document.getElementById('ag-total'); if (!totalEl) return;
+  const all = assetGrowthAll, yr = assetGrowthYear;
+  const from = all ? '0000-01-01' : `${yr}-01-01`, to = all ? '9999-12-31' : `${yr}-12-31`;
+  const ph = property.history || [];
+  const rows = [
+    {name:'Home', sub:'Property', c:histChange(ph, 'home', from, to), has:property.homeVal || ph.some(h=>h.home)},
+    {name:'Other property', sub:'Property', c:histChange(ph, 'beach', from, to), has:property.beachVal || ph.some(h=>h.beach)},
+    {name:'Savings', sub:'', c:histChange(savings.history, 'value', from, to), has:true},
+    ...investments.map(inv => ({name:inv.name, sub:inv.type, c:histChange(inv.history, 'value', from, to), has:true})),
+  ].filter(r => r.has);
+  const total = rows.reduce((s,r)=>s+(r.c ? r.c.change : 0), 0);
+  document.getElementById('ag-label').textContent = all ? 'Asset growth, all time' : `Asset growth in ${yr}`;
+  totalEl.textContent = (total > 0 ? '+' : '') + fmtM(total);
+  totalEl.className = 'metric-value ' + (total < 0 ? 'neg' : 'pos');
+  const allBtn = document.getElementById('ag-all');
+  allBtn.setAttribute('aria-pressed', String(all));
+  allBtn.classList.toggle('btn-primary', all); allBtn.classList.toggle('btn-secondary', !all);
+  const tg = document.getElementById('ag-toggle'), bd = document.getElementById('ag-breakdown');
+  tg.textContent = assetGrowthOpen ? 'Hide breakdown' : 'Show breakdown';
+  tg.setAttribute('aria-expanded', String(assetGrowthOpen));
+  bd.style.display = assetGrowthOpen ? '' : 'none';
+  if (!assetGrowthOpen) return;
+  const day = iso => { const [y,m,d] = iso.split('-'); return `${d}/${m}/${y}`; };
+  bd.innerHTML = `<div class="mort-history-label">By asset</div>` + rows.map(r => {
+    const val = !r.c
+      ? `<span style="color:var(--text3);font-size:12px">${r.sub === 'Property' && !(property.history || []).length ? 'starts at your next update' : 'no value recorded'}</span>`
+      : `<span class="${r.c.change < 0 ? 'neg' : r.c.change > 0 ? 'pos' : ''}">${r.c.change > 0 ? '+' : r.c.change < 0 ? '−' : ''}${fmt(r.c.change)}</span>`;
+    const since = r.c && all ? ` <span style="font-size:11px;color:var(--text3)">since ${day(r.c.since)}</span>` : '';
+    return `<div class="mort-part-row" style="padding:4px 0;gap:10px"><span class="mort-part-name" style="min-width:0">${escH(r.name)}${r.sub && r.sub !== r.name ? ` <span style="font-size:11px;color:var(--text3)">${escH(r.sub)}</span>` : ''}${since}</span><span class="mort-part-bal" style="white-space:nowrap">${val}</span></div>`;
+  }).join('') + `<div style="font-size:11px;color:var(--text3);margin-top:6px;line-height:1.45">Each change runs from the last value recorded before the period to the latest one in it.${(property.history || []).length ? '' : ' Property values are recorded from the next time you change them.'}</div>`;
+}
+function recalcNetWorth(edited) {
   const homeVal = parseFloat(document.getElementById('prop-home-val')?.value)||0;
   const beachVal = parseFloat(document.getElementById('prop-beach-val')?.value)||0;
+  // Typed-in property values keep a dated history (one entry a day) for Asset growth.
+  if (edited) {
+    const hist = Array.isArray(property.history) ? property.history.slice() : [];
+    if (!hist.length && (property.homeVal || property.beachVal)) hist.push({date:todayLocal(), home:property.homeVal||0, beach:property.beachVal||0, before:true});
+    const today = todayLocal(), last = hist[hist.length-1];
+    const entry = {date:today, home:homeVal, beach:beachVal};
+    if (last && last.date === today && !last.before) hist[hist.length-1] = entry; else hist.push(entry);
+    property.history = hist;
+  }
   property.homeVal = homeVal; property.beachVal = beachVal;
   const propTotal = homeVal + beachVal;
   const mortTotal = (mortgages[0]?.history?.slice(-1)[0]?.total||0) + (mortgages[1]?.history?.slice(-1)[0]?.total||0);
@@ -3295,6 +3366,7 @@ function recalcNetWorth() {
   if (el('nw2-assets')) el('nw2-assets').textContent = fmtM(totalAssets);
   if (el('nw2-debt')) el('nw2-debt').textContent = fmtM(totalDebt);
   if (el('nw2-total')) { el('nw2-total').textContent = fmtM(nw); el('nw2-total').className='metric-value '+(nw>=0?'pos':'neg'); }
+  renderAssetGrowth();
   scheduleSave();
 }
 
@@ -4247,7 +4319,7 @@ function deleteRecurring(i) {
 // Property module lives in property.js (loaded next). Keep its ?v= in step
 // with APP_VERSION so browsers fetch the new copy on each release.
 </script>
-<script src="property.js?v=2026.12.21.3"></script>
+<script src="property.js?v=2026.12.21.4"></script>
 <script>
 // ─── Persistence ──────────────────────────────────────────────────────────────
 let saveTimer;
