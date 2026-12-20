@@ -1871,7 +1871,7 @@ function paywallHtml(reason) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Shown at the bottom of Settings so it's obvious which build a device is
 // running. Bump on every release (YYYY.MM.DD, plus .N for same-day releases).
-const APP_VERSION = '2026.12.21.4'; // also update property.js?v= further down
+const APP_VERSION = '2026.12.21.5'; // also update property.js?v= further down
 // Version of the saved data's shape. Bump it whenever a release adds a saved
 // key or field that an older copy of the app would drop when it saves: a copy
 // that finds newer data in the cloud stops saving and asks to be reloaded.
@@ -4319,7 +4319,7 @@ function deleteRecurring(i) {
 // Property module lives in property.js (loaded next). Keep its ?v= in step
 // with APP_VERSION so browsers fetch the new copy on each release.
 </script>
-<script src="property.js?v=2026.12.21.4"></script>
+<script src="property.js?v=2026.12.21.5"></script>
 <script>
 // ─── Persistence ──────────────────────────────────────────────────────────────
 let saveTimer;
@@ -4809,14 +4809,41 @@ async function initSupabase() {
   } catch(e) { console.error('Supabase init:', e); setSyncStatus('', 'Local only'); }
 }
 
-async function sbLoadHousehold() {
-  const { data } = await sbConn
+// Sign-in runs this from two places at once (the SIGNED_IN event and the
+// start-up session check), so both share one run; otherwise a brand-new user
+// could get two households.
+let sbLoadHouseholdRun = null;
+function sbLoadHousehold() {
+  if (!sbLoadHouseholdRun) sbLoadHouseholdRun = sbLoadHouseholdOnce().finally(() => { sbLoadHouseholdRun = null; });
+  return sbLoadHouseholdRun;
+}
+// Someone can belong to more than one household (an invite accepted while they
+// already had their own, or the old double sign-in). Use the one holding their
+// data: the most transactions, then the most recently saved. A failed lookup
+// must never be read as "no household", or a new empty one gets created.
+async function sbPickHousehold(rows) {
+  if (rows.length === 1) return rows[0].households;
+  const ids = rows.map(r => r.households.id);
+  const { data } = await sbConn.from('household_data').select('household_id, updated_at, data').in('household_id', ids);
+  const info = new Map((data || []).map(d => [d.household_id, { n: (d.data?.transactions || []).length, at: d.updated_at || '' }]));
+  const score = id => info.get(id) || { n: -1, at: '' };
+  rows.sort((a, b) => (score(b.households.id).n - score(a.households.id).n) || String(score(b.households.id).at).localeCompare(String(score(a.households.id).at)));
+  console.warn('This login belongs to', rows.length, 'households; using', rows[0].households.id);
+  return rows[0].households;
+}
+async function sbLoadHouseholdOnce() {
+  const { data: rows, error } = await sbConn
     .from('household_members')
     .select('role, households(id, name, plan)')
-    .eq('user_id', sbUser.id)
-    .maybeSingle();
-  if (data?.households) {
-    sbHousehold = data.households;
+    .eq('user_id', sbUser.id);
+  if (error) {
+    console.error('Load household:', error);
+    setSyncStatus('error', 'Could not reach your household');
+    return;
+  }
+  const mine = (rows || []).filter(r => r.households);
+  if (mine.length) {
+    sbHousehold = await sbPickHousehold(mine);
     await sbLoadData();
     await sbLoadAddons();
   } else {

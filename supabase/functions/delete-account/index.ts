@@ -39,14 +39,15 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
   try {
-    const { data: membership, error: memErr } = await admin
+    // A login can belong to more than one household (an invite accepted while
+    // they had their own, or an old double sign-in), so handle every one.
+    const { data: memberships, error: memErr } = await admin
       .from('household_members')
       .select('household_id, role')
-      .eq('user_id', userId)
-      .maybeSingle();
+      .eq('user_id', userId);
     if (memErr) throw memErr;
 
-    if (membership) {
+    for (const membership of memberships || []) {
       const householdId = membership.household_id;
       const { count, error: countErr } = await admin
         .from('household_members')
@@ -56,10 +57,10 @@ Deno.serve(async (req) => {
 
       if ((count ?? 0) <= 1) {
         // Sole member -- wipe the whole household's data.
-        await admin.from('household_data').delete().eq('household_id', householdId);
-        await admin.from('invites').delete().eq('household_id', householdId);
-        await admin.from('household_members').delete().eq('household_id', householdId);
-        await admin.from('households').delete().eq('id', householdId);
+        for (const [table, col] of [['household_data', 'household_id'], ['invites', 'household_id'], ['household_members', 'household_id'], ['households', 'id']]) {
+          const { error } = await admin.from(table).delete().eq(col, householdId);
+          if (error) throw error;
+        }
       } else {
         // Other members remain -- just leave. If the leaving member owned the
         // household, hand ownership to whichever other member is left so the
