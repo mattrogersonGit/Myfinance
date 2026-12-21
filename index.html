@@ -1871,7 +1871,7 @@ function paywallHtml(reason) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Shown at the bottom of Settings so it's obvious which build a device is
 // running. Bump on every release (YYYY.MM.DD, plus .N for same-day releases).
-const APP_VERSION = '2026.12.21.5'; // also update property.js?v= further down
+const APP_VERSION = '2026.12.21.6'; // also update property.js?v= further down
 // Version of the saved data's shape. Bump it whenever a release adds a saved
 // key or field that an older copy of the app would drop when it saves: a copy
 // that finds newer data in the cloud stops saving and asks to be reloaded.
@@ -3515,6 +3515,7 @@ function parseCSVLine(line) {
 function detectBank(headers) {
   if (headers.includes('other party') || headers.includes('process date')) return 'westpac';
   if (headers.includes('unique id') && headers.includes('payee') && headers.includes('memo')) return 'asb';
+  if (headers.includes('unique id') && headers.includes('tran type') && headers.includes('date of transaction')) return 'asbcc';
   if (headers.includes('payee') && headers.includes('particulars') && headers.includes('account number')) return 'bnz';
   if (headers.includes('payee') && headers.includes('particulars') && headers.includes('tran type')) return 'bnz';
   if (headers.includes('details') && headers.includes('amount') && !headers.includes('payee')) return 'anz';
@@ -3536,10 +3537,22 @@ function parseCSVDate(dateStr) {
   return isNaN(date.getTime()) ? null : date;
 }
 function parseCSV(text, account) {
-  const lines = text.split('\n').map(l=>l.trim()).filter(Boolean);
+  const lines = text.replace(/^\uFEFF/, '').split('\n').map(l=>l.trim()).filter(Boolean);
   if (lines.length < 2) return [];
-  const headers = parseCSVLine(lines[0]).map(h=>h.toLowerCase().trim());
+  // ASB (and some other banks) put account details above the column headers
+  // ("Created date / time", "Bank 12; Branch ...", "From date ..."), so the
+  // header row isn't always the first line: use the first of the opening lines
+  // that reads as a bank's header row, or failing that has date and amount columns.
+  const hdrOf = l => parseCSVLine(l).map(h=>h.toLowerCase().trim());
+  const top = lines.slice(0, 15).map(hdrOf);
+  let hi = top.findIndex(h => detectBank(h) !== 'generic');
+  if (hi < 0) hi = top.findIndex(h => h.some(c => c.includes('date')) && h.some(c => c.includes('amount')));
+  if (hi < 0) hi = 0;
+  lines.splice(0, hi);
+  const headers = top[hi];
   const bank = detectBank(headers);
+  // Amounts can come quoted with $ signs or thousands separators ("$1,234.50").
+  const num = s => parseFloat(String(s ?? '').replace(/[$,\s]/g, ''));
   const col = (...names) => names.reduce((f,h)=>f>=0?f:headers.indexOf(h), -1);
   const txns = [];
   let idBase = transactions.length + Date.now();
@@ -3552,18 +3565,26 @@ function parseCSV(text, account) {
     if (bank === 'westpac') {
       const dc=col('process date','date'), ac=col('amount'), xc=col('other party','description','narration');
       if (dc<0||ac<0||xc<0) continue;
-      dateStr=cols[dc]; amount=parseFloat(cols[ac]); desc=cols[xc];
+      dateStr=cols[dc]; amount=num(cols[ac]); desc=cols[xc];
     } else if (bank === 'asb') {
       const dc=col('date'), ac=col('amount'), pc=col('payee'), mc=col('memo');
-      dateStr=cols[dc]; amount=parseFloat(cols[ac]);
+      dateStr=cols[dc]; amount=num(cols[ac]);
       desc=[cols[pc],cols[mc]].filter(Boolean).join(' – ').trim()||'Unknown';
+    } else if (bank === 'asbcc') {
+      // ASB credit card: amounts are from the card's side (a purchase is a
+      // positive DEBIT, a payment a CREDIT), so spending is turned negative to
+      // match every other account. Date of Transaction, not Date Processed.
+      const dc=col('date of transaction','date processed'), ac=col('amount'), tc=col('tran type'), xc=col('description');
+      dateStr=cols[dc]; desc=cols[xc]||'Unknown';
+      const a=Math.abs(num(cols[ac])), type=(cols[tc]||'').toUpperCase();
+      amount = type==='CREDIT' ? a : type==='DEBIT' ? -a : -num(cols[ac]);
     } else if (bank === 'bnz') {
       const dc=col('date'), ac=col('payment amount','amount'), pc=col('payee'), xc=col('particulars');
-      dateStr=cols[dc]; amount=parseFloat(cols[ac]);
+      dateStr=cols[dc]; amount=num(cols[ac]);
       desc=[cols[pc],cols[xc]].filter(Boolean).join(' ').trim()||'Unknown';
     } else if (bank === 'anz') {
       const dc=col('date'), ac=col('amount'), xc=col('details','description','particulars');
-      dateStr=cols[dc]; amount=parseFloat(cols[ac]); desc=cols[xc]||'Unknown';
+      dateStr=cols[dc]; amount=num(cols[ac]); desc=cols[xc]||'Unknown';
     } else {
       // Generic: find whatever columns we can
       const dc=col('date','process date'), ac=col('amount','payment amount');
@@ -3572,7 +3593,7 @@ function parseCSV(text, account) {
         if (i===1) alert(`Unrecognised CSV format.\nHeaders: ${headers.join(', ')}\n\nSupported banks: Westpac, ANZ, BNZ, ASB.`);
         return [];
       }
-      dateStr=cols[dc]; amount=parseFloat(cols[ac]); desc=xc>=0?cols[xc]:'Unknown';
+      dateStr=cols[dc]; amount=num(cols[ac]); desc=xc>=0?cols[xc]:'Unknown';
     }
 
     const date = parseCSVDate(dateStr);
@@ -4319,7 +4340,7 @@ function deleteRecurring(i) {
 // Property module lives in property.js (loaded next). Keep its ?v= in step
 // with APP_VERSION so browsers fetch the new copy on each release.
 </script>
-<script src="property.js?v=2026.12.21.5"></script>
+<script src="property.js?v=2026.12.21.6"></script>
 <script>
 // ─── Persistence ──────────────────────────────────────────────────────────────
 let saveTimer;
