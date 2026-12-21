@@ -1871,7 +1871,7 @@ function paywallHtml(reason) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Shown at the bottom of Settings so it's obvious which build a device is
 // running. Bump on every release (YYYY.MM.DD, plus .N for same-day releases).
-const APP_VERSION = '2026.12.21.6'; // also update property.js?v= further down
+const APP_VERSION = '2026.12.21.7'; // also update property.js?v= further down
 // Version of the saved data's shape. Bump it whenever a release adds a saved
 // key or field that an older copy of the app would drop when it saves: a copy
 // that finds newer data in the cloud stops saving and asks to be reloaded.
@@ -3524,15 +3524,22 @@ function detectBank(headers) {
 }
 function parseCSVDate(dateStr) {
   if (!dateStr) return null;
-  const parts = dateStr.includes('/') ? dateStr.split('/') : dateStr.split('-');
+  // Drop a time part ("21/12/2026 14:03", "2026-12-21T14:03:00").
+  const s = String(dateStr).trim().split(/[T ](?=\d{1,2}:)/)[0].trim();
+  const parts = s.split(/[\/\-. ]+/);
   if (parts.length !== 3) return null;
+  // Month as a name ("15 Aug 2026", "15-Aug-26").
+  const MON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const mon = p => { const n = MON.indexOf(p.slice(0,3).toLowerCase()); return n >= 0 ? n + 1 : parseInt(p); };
+  // Two-digit years ("15/08/26", some BNZ exports) are 20xx.
+  const yr = p => { const y = parseInt(p); return isNaN(y) ? new Date().getFullYear() : y < 100 ? 2000 + y : y; };
   let date;
   if (parts[0].length === 4) {
     // YYYY-MM-DD
-    date = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+    date = new Date(parseInt(parts[0]), mon(parts[1])-1, parseInt(parts[2]));
   } else {
     // DD/MM/YYYY
-    date = new Date(parseInt(parts[2]) || new Date().getFullYear(), parseInt(parts[1])-1, parseInt(parts[0]));
+    date = new Date(yr(parts[2]), mon(parts[1])-1, parseInt(parts[0]));
   }
   return isNaN(date.getTime()) ? null : date;
 }
@@ -3546,13 +3553,22 @@ function parseCSV(text, account) {
   const hdrOf = l => parseCSVLine(l).map(h=>h.toLowerCase().trim());
   const top = lines.slice(0, 15).map(hdrOf);
   let hi = top.findIndex(h => detectBank(h) !== 'generic');
-  if (hi < 0) hi = top.findIndex(h => h.some(c => c.includes('date')) && h.some(c => c.includes('amount')));
+  const IN_COLS  = ['credit','credits','credit amount','amount (credit)','money in','paid in','deposit','deposits'];
+  const OUT_COLS = ['debit','debits','debit amount','amount (debit)','money out','paid out','withdrawal','withdrawals'];
+  const moneyHdr = c => c.includes('amount') || IN_COLS.includes(c) || OUT_COLS.includes(c);
+  if (hi < 0) hi = top.findIndex(h => h.some(c => c.includes('date')) && h.some(moneyHdr));
   if (hi < 0) hi = 0;
   lines.splice(0, hi);
   const headers = top[hi];
   const bank = detectBank(headers);
-  // Amounts can come quoted with $ signs or thousands separators ("$1,234.50").
-  const num = s => parseFloat(String(s ?? '').replace(/[$,\s]/g, ''));
+  // Amounts can come quoted with $ signs or thousands separators ("$1,234.50"),
+  // in brackets for a debit ("(45.00)"), or with a DR/CR suffix ("45.00 DR").
+  const num = s => {
+    let t = String(s ?? '').replace(/[$,\s]/g, ''), sign = 1;
+    if (/^\(.*\)$/.test(t)) { sign = -1; t = t.slice(1, -1); }
+    if (/dr$/i.test(t)) { sign = -1; t = t.slice(0, -2); } else if (/cr$/i.test(t)) t = t.slice(0, -2);
+    return sign * parseFloat(t);
+  };
   const col = (...names) => names.reduce((f,h)=>f>=0?f:headers.indexOf(h), -1);
   const txns = [];
   let idBase = transactions.length + Date.now();
@@ -3586,14 +3602,29 @@ function parseCSV(text, account) {
       const dc=col('date'), ac=col('amount'), xc=col('details','description','particulars');
       dateStr=cols[dc]; amount=num(cols[ac]); desc=cols[xc]||'Unknown';
     } else {
-      // Generic: find whatever columns we can
-      const dc=col('date','process date'), ac=col('amount','payment amount');
-      const xc=col('description','details','payee','other party','narration','particulars');
-      if (dc<0||ac<0) {
-        if (i===1) alert(`Unrecognised CSV format.\nHeaders: ${headers.join(', ')}\n\nSupported banks: Westpac, ANZ, BNZ, ASB.`);
+      // Generic (Kiwibank, Co-op, TSB, Rabobank, Heartland and anything else):
+      // find whatever columns we can. Amounts are one signed column, or separate
+      // money in / money out columns (taken as sizes, so either sign works).
+      let dc=col('date','transaction date','date of transaction','process date','processed date','date processed','posted date','posting date','value date');
+      if (dc<0) dc=headers.findIndex(h => h.includes('date') && !h.includes('created'));
+      const ac=col('amount','payment amount','transaction amount');
+      const inc=col(...IN_COLS), outc=col(...OUT_COLS);
+      if (dc<0||(ac<0&&inc<0&&outc<0)) {
+        if (i===1) alert(`Unrecognised CSV format.\nHeaders: ${headers.join(', ')}\n\nThe file needs a date column and an amount column (or money in / money out columns).`);
         return [];
       }
-      dateStr=cols[dc]; amount=num(cols[ac]); desc=xc>=0?cols[xc]:'Unknown';
+      dateStr=cols[dc];
+      if (ac>=0) amount=num(cols[ac]);
+      else amount=Math.abs(num(cols[inc])||0) - Math.abs(num(cols[outc])||0);
+      // A type column saying DEBIT/CREDIT decides the sign when the amount
+      // doesn't (credit cards that show purchases as positive).
+      const tc=col('tran type','transaction type','type','dr/cr');
+      const ty=tc>=0 ? (cols[tc]||'').trim().toUpperCase() : '';
+      if (['DEBIT','DR','D'].includes(ty)) amount=-Math.abs(amount);
+      else if (['CREDIT','CR','C'].includes(ty)) amount=Math.abs(amount);
+      // First non-empty of the usual description columns, for this row.
+      const DESC=['payee','other party','op name','description','memo/description','transaction details','details','narrative','narration','merchant','memo','particulars','reference'];
+      desc=DESC.map(n=>col(n)).filter(c=>c>=0).map(c=>cols[c]).find(v=>v&&v.trim())||'Unknown';
     }
 
     const date = parseCSVDate(dateStr);
@@ -4340,7 +4371,7 @@ function deleteRecurring(i) {
 // Property module lives in property.js (loaded next). Keep its ?v= in step
 // with APP_VERSION so browsers fetch the new copy on each release.
 </script>
-<script src="property.js?v=2026.12.21.6"></script>
+<script src="property.js?v=2026.12.21.7"></script>
 <script>
 // ─── Persistence ──────────────────────────────────────────────────────────────
 let saveTimer;
