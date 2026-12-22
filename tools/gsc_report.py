@@ -4,11 +4,13 @@ Used by the weekly SEO article task. Prints JSON: totals, top queries and pages
 for the last 28 days (Search Console data lags ~3 days) with the change from
 the 28 days before, and lists of article opportunities.
 
-Credentials: a Google service account that has been added as a user on the
-Search Console property. Give its JSON key in one of these environment
-variables (never commit it, the repo is public):
-  GSC_SA_KEY_B64  the key file, base64-encoded
-  GSC_SA_KEY      the key file's JSON text
+Credentials (never commit them, the repo is public), in an environment variable:
+  GSC_OAUTH_B64   a signed-in Google account: base64 of the JSON
+                  {"client_id", "client_secret", "refresh_token"} that
+                  tools/gsc_auth.py prints after a one-off sign-in, or
+  GSC_SA_KEY_B64  a service account's JSON key file, base64-encoded
+                  (the account must be a user on the Search Console property)
+  GSC_SA_KEY      the same key file as plain JSON
 Optional: GSC_SITE  the property, e.g. "sc-domain:getmyfinance.app" or
 "https://getmyfinance.app/". Without it the first property the account can
 see that mentions getmyfinance.app is used.
@@ -25,12 +27,19 @@ API = "https://searchconsole.googleapis.com/webmasters/v3"
 
 
 def creds():
+    oauth = os.environ.get("GSC_OAUTH_B64")
+    if oauth:
+        from google.oauth2.credentials import Credentials
+        info = json.loads(base64.b64decode(oauth).decode("utf-8"))
+        return Credentials(None, refresh_token=info["refresh_token"], client_id=info["client_id"],
+                           client_secret=info["client_secret"], token_uri="https://oauth2.googleapis.com/token",
+                           scopes=[SCOPE])
     raw = os.environ.get("GSC_SA_KEY")
     b64 = os.environ.get("GSC_SA_KEY_B64")
     if not raw and b64:
         raw = base64.b64decode(b64).decode("utf-8")
     if not raw:
-        sys.exit("No Search Console key: set GSC_SA_KEY_B64 or GSC_SA_KEY in the environment.")
+        sys.exit("No Search Console sign-in: set GSC_OAUTH_B64 (or GSC_SA_KEY_B64) in the environment.")
     return service_account.Credentials.from_service_account_info(json.loads(raw), scopes=[SCOPE])
 
 
@@ -41,7 +50,7 @@ def pick_site(s):
     r.raise_for_status()
     sites = [e["siteUrl"] for e in r.json().get("siteEntry", []) if "getmyfinance.app" in e["siteUrl"]]
     if not sites:
-        sys.exit("The service account can't see a getmyfinance.app property. Add its email as a user in Search Console.")
+        sys.exit("The signed-in account can't see a getmyfinance.app property in Search Console.")
     sites.sort(key=lambda u: not u.startswith("sc-domain:"))  # prefer the Domain property
     return sites[0]
 
